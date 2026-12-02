@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
-    <iq:application entry="IndoorHockeyApp" id="D979409C45C941B6A1EC092F51BD6006" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.1.0" name="@Strings.AppName" type="watch-app">
+    <iq:application entry="IndoorHockeyApp" id="685A72D63A6A4040B13E4DBF272B2DD3" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.1.0" name="@Strings.AppName" type="watch-app">
         <iq:products>
             <iq:product id="approachs50"/>
             <iq:product id="approachs62"/>

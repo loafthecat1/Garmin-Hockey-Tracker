@@ -54,6 +54,15 @@ enum ActivityType {
     ACTIVITY_SKATE = 1   //!< FIT sport 33: ice skating.
 }
 
+//! Which game is being played. Garmin has no broomball sport, so a broomball
+//! game is filed under the same FIT sport as hockey and told apart by the
+//! session name and by the `game` developer field (FIELD_GAME), which is what
+//! Priva reads. Chosen on the ready screen with UP/DOWN and remembered.
+enum GameKind {
+    GAME_HOCKEY = 0,
+    GAME_BROOMBALL = 1
+}
+
 //! Owns the whole game.
 class GameModel {
 
@@ -71,6 +80,8 @@ class GameModel {
     private const FIELD_LAP_BENCH   = 9;
     private const FIELD_ON_ICE      = 10;
     private const FIELD_CUR_SHIFT   = 11;
+    //! 0 = hockey, 1 = broomball (GameKind). Session message, written once.
+    private const FIELD_GAME        = 31;
 
     // Diagnostics. These exist so a recorded game can be replayed against the
     // detector afterwards and its thresholds tuned against real skating, which
@@ -185,6 +196,10 @@ class GameModel {
     public var useGps as Boolean = true;
     public var sensitivity as Number = 1;
     public var activityType as Number = ACTIVITY_HOCKEY;
+    //! GameKind. Kept in Storage rather than Properties so it can be flipped
+    //! on the watch without a trip to Garmin Connect.
+    public var gameKind as Number = GAME_HOCKEY;
+    private const GAME_KIND_KEY = "game";
 
     //! Milliseconds off the ice before the game ends itself. 0 turns it off.
     public var endIdleMs as Number = 25 * 60 * 1000;
@@ -411,7 +426,36 @@ class GameModel {
         detector = new ShiftDetector(1);
         silenceLapAlertOnce();
         loadSettings();
+        loadGameKind();
         detector.start();
+    }
+
+    //! The game chosen last time, so a player who only ever plays one sport
+    //! never has to touch the picker.
+    private function loadGameKind() as Void {
+        try {
+            var stored = Application.Storage.getValue(GAME_KIND_KEY);
+            if (stored instanceof Number && stored == GAME_BROOMBALL) {
+                gameKind = GAME_BROOMBALL;
+            }
+        } catch (ex) {
+            // Storage unavailable: hockey, as before this fork.
+        }
+    }
+
+    //! Flip between hockey and broomball. Only before the game starts: the
+    //! session name and the `game` field are fixed once recording begins.
+    public function toggleGameKind() as Boolean {
+        if (state != STATE_READY) {
+            return false;
+        }
+        gameKind = (gameKind == GAME_BROOMBALL) ? GAME_HOCKEY : GAME_BROOMBALL;
+        try {
+            Application.Storage.setValue(GAME_KIND_KEY, gameKind);
+        } catch (ex) {
+            // Not remembered next launch; this game is still right.
+        }
+        return true;
     }
 
     //! Set once this install has had its lap alert turned off.
@@ -2086,7 +2130,9 @@ class GameModel {
         }
         try {
             _session = ActivityRecording.createSession({
-                :name => WatchUi.loadResource($.Rez.Strings.FitSessionName) as String,
+                :name => WatchUi.loadResource(gameKind == GAME_BROOMBALL
+                    ? $.Rez.Strings.FitSessionNameBroomball
+                    : $.Rez.Strings.FitSessionName) as String,
                 :sport => hockeySport(),
                 :subSport => hockeySubSport()
             });
@@ -2348,6 +2394,7 @@ class GameModel {
         // we inferred it.
         usedStrideCm = (strideLengthCm > 0) ? strideLengthCm : learnedStrideCm();
 
+        createGameField(session);
         var ok = createSummaryFields(session);
         if (ok) { ok = createLapFields(session); }
         if (ok) { ok = createChartFields(session); }
@@ -2356,6 +2403,20 @@ class GameModel {
         if (ok) { createDiagnosticFields(session); }
 
         writeSessionFields();
+    }
+
+    //! Which game this was (GameKind), for tools reading the FIT (Priva).
+    //! Created before the tiers: created after them, the simulator raised an
+    //! uncatchable "Failed invoking" system error on this call - most likely a
+    //! per-app field limit, which the try below cannot guard against.
+    private function createGameField(session as ActivityRecording.Session) as Void {
+        try {
+            var field = session.createField("game", FIELD_GAME,
+                FitContributor.DATA_TYPE_UINT8, {:mesgType => FitContributor.MESG_TYPE_SESSION});
+            field.setData(gameKind);
+        } catch (ex) {
+            // Priva falls back to the session name.
+        }
     }
 
     //! Tier 1: the eight numbers the game summary is made of. Losing these

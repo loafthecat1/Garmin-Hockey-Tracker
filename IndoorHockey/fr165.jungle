@@ -1,0 +1,2 @@
+# Local build: Forerunner 165 only.
+fr165.resourcePath = $(fr165.resourcePath);resources-icon-54x54

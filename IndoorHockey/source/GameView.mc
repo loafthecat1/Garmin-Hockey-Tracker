@@ -27,6 +27,7 @@ class GameView extends WatchUi.View {
     private const Y_CLOCK  = 0.400;
     private const Y_SHIFT  = 0.645;
     private const Y_FOOT   = 0.830;
+    private const Y_TIME   = 0.920;
 
     // How much of the available chord a line may occupy.
     private const WIDTH_MARGIN = 0.94;
@@ -55,6 +56,8 @@ class GameView extends WatchUi.View {
     private var _txtHoldToPause as String = "KEEP HOLDING";
     private var _txtReleaseToPause as String = "LET GO TO PAUSE";
     private var _txtEndingGame as String = "ENDING GAME";
+    private var _txtHockey as String = "HOCKEY";
+    private var _txtBroomball as String = "BROOMBALL";
 
     //! Constructor.
     public function initialize(model as GameModel) {
@@ -86,6 +89,8 @@ class GameView extends WatchUi.View {
         _txtReleaseToPause =
             WatchUi.loadResource($.Rez.Strings.LabelReleaseToPause) as String;
         _txtEndingGame = WatchUi.loadResource($.Rez.Strings.LabelEndingGame) as String;
+        _txtHockey = WatchUi.loadResource($.Rez.Strings.LabelHockey) as String;
+        _txtBroomball = WatchUi.loadResource($.Rez.Strings.LabelBroomball) as String;
     }
 
     //! Start the once-a-second redraw.
@@ -149,7 +154,21 @@ class GameView extends WatchUi.View {
         drawClock(dc, w, h);
         drawSegment(dc, w, h);
         drawFooter(dc, w, h);
+        drawTimeOfDay(dc, w, h);
         _model.closeFrame();
+    }
+
+    //! Time of day, small, under the footer. Follows the watch's 12/24-hour
+    //! setting. The smallest font only, so it never crowds the footer line.
+    private function drawTimeOfDay(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var now = System.getClockTime();
+        var hour = now.hour;
+        if (!System.getDeviceSettings().is24Hour) {
+            hour = hour % 12;
+            if (hour == 0) { hour = 12; }
+        }
+        var text = hour.toString() + ":" + now.min.format("%02d");
+        drawFitted(dc, text, Y_TIME, w, h, Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
     }
 
     //! Total ice time, and the state when it is not simply running.
@@ -193,7 +212,10 @@ class GameView extends WatchUi.View {
         var colour = Graphics.COLOR_LT_GRAY;
 
         if (_model.state == STATE_READY) {
-            text = _txtReady;
+            // The sport picker lives here: UP/DOWN flips it before the game.
+            text = (_model.gameKind == GAME_BROOMBALL ? _txtBroomball : _txtHockey)
+                + " " + _txtReady;
+            colour = Graphics.COLOR_YELLOW;
         } else if (_model.state == STATE_PAUSED) {
             text = _txtPaused;
             colour = Graphics.COLOR_YELLOW;

@@ -156,5 +156,8 @@
              stride_lag it is the whole input to that decision. -->
         <fitField id="27" sortOrder="27" precision="0"
                   dataLabel="@Strings.FitStrideProm" unitLabel="@Strings.UnitPercent" />
+        <!-- Fork: 0 = hockey, 1 = broomball. Read by Priva; not displayed. -->
+        <fitField id="31" sortOrder="31" precision="0"
+                  dataLabel="@Strings.FitGame" unitLabel="@Strings.UnitNone" />
     </fitContributions>
 </resources>

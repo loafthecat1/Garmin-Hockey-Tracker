@@ -298,6 +298,11 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
             WatchUi.requestUpdate();
             return true;
         }
+        // Before the game, UP and DOWN (or a swipe) flip hockey/broomball.
+        if (_model.toggleGameKind()) {
+            WatchUi.requestUpdate();
+            return true;
+        }
         return _model.state == STATE_READY ? false : true;
     }
 
