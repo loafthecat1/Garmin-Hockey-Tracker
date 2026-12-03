@@ -759,6 +759,9 @@ class GameModel {
         if (state == STATE_READY) {
             beginSession();
             detector.reset();
+            // Broomball ends a shift on stillness, not on the hockey-tuned
+            // learned boundary. See ShiftDetector.STILL_MG.
+            detector.stillMode = (gameKind == GAME_BROOMBALL);
             detector.start();
             _sensorWarned = false;
             enableGps();

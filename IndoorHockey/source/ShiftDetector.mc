@@ -271,6 +271,56 @@ class ShiftDetector {
     // fourteen. 2026-11-03 is likewise untouched. See docs/release-2.5.9.md.
     private const VETO_OVERRIDE_SEC = 14;
 
+    // ------------------------------------------------------------------
+    // Broomball: stillness, not a learned boundary
+    // ------------------------------------------------------------------
+    //
+    // Everything above was tuned on hockey, and on the first broomball game
+    // recorded with it (a scrimmage, 2026-12-02, short-benched) it cut 7 real
+    // shifts into 28: 53% ice where the game was 82%, a 20-second "shift" in
+    // the middle of an eleven-minute one, a bench recovery of -2 bpm.
+    //
+    // The learned boundary is what failed. Swinging a broom puts peaks over
+    // 2000 mg into the working level, so 18% of the band landed near 250 mg -
+    // ABOVE the ~200 mg median of running in shoes - and every calmer stretch
+    // of play read as bench. No band fixes that, because the band is tied to
+    // the peaks.
+    //
+    // What separates the two in broomball is not how much the wrist moves but
+    // whether it stops. Measured on that game against the bench stretches the
+    // motion trace makes unmistakable:
+    //
+    //                                 on the ice      on the bench
+    //   median motion                   ~200 mg           5-11 mg
+    //   longest run under 40 mg            5 s            24-61 s
+    //   longest run over 60 mg              -              8 s
+    //
+    // So in broomball a shift ends after STILL_FOR seconds under STILL_MG and
+    // starts when MOVING_NEEDED of the last MOVING_WINDOW seconds are over
+    // MOVING_MG. Heart rate takes no part: there is nothing for it to rescue.
+    // Replayed over the game this finds the same 7 shifts for every end
+    // window from 6 to 15 s and every start rule from 10 to 12 of 15, and the
+    // floors are the existing MIN_BENCH_SEC so the start of a shift cannot be
+    // dated into the rest it ends.
+    //
+    // One game. It was short-benched, so its rests are long; a full bench
+    // with 30-second changes is the case still to check.
+    private const STILL_MG = 40;
+    private const MOVING_MG = 60;
+    private const STILL_FOR = 10;
+    private const MOVING_WINDOW = 15;
+    private const MOVING_NEEDED = 10;
+    private const STILL_MIN_SEC = 20;
+
+    //! Broomball rules instead of the learned boundary. Set by the model when
+    //! the game starts; survives reset().
+    public var stillMode as Boolean = false;
+
+    // Seconds the wrist has been still, and the last MOVING_WINDOW seconds as
+    // bits (bit 0 = this second) set where it was moving.
+    private var _stillRun as Number = 0;
+    private var _movingBits as Number = 0;
+
     public var state as IceState = OFF_ICE;
 
     // Last motion index, exposed so the UI can show a detection bar.
@@ -475,6 +525,8 @@ class ShiftDetector {
         // most of a window that play is then credited with filling.
         _iceStreak = 0;
         _benchStreak = 0;
+        _stillRun = 0;
+        _movingBits = 0;
 
         // Drop the PlayerLoad anchor too, or the first sample after the
         // resume is differenced against the last one before the pause and a
@@ -721,6 +773,11 @@ class ShiftDetector {
 
         learn(sample);
 
+        if (stillMode) {
+            stride.update(state == ON_ICE && sample >= threshold);
+            return tickStill(sample);
+        }
+
         var upper = (threshold * (1.0 + HYSTERESIS)).toNumber();
         var lower = (threshold * (1.0 - HYSTERESIS)).toNumber();
 
@@ -758,6 +815,42 @@ class ShiftDetector {
             }
         }
 
+        return false;
+    }
+
+    //! One second of the broomball rules. See STILL_MG.
+    private function tickStill(sample as Number) as Boolean {
+        if (sample < STILL_MG) {
+            _stillRun++;
+        } else if (sample > MOVING_MG) {
+            _stillRun = 0;
+        }
+        _movingBits = ((_movingBits << 1) | ((sample > MOVING_MG) ? 1 : 0)) & ((1 << MOVING_WINDOW) - 1);
+
+        if (_secondsInState < STILL_MIN_SEC) {
+            return false;
+        }
+        // How far back the change can be dated without making the state it
+        // ends shorter than the floor.
+        var room = _secondsInState - STILL_MIN_SEC;
+
+        if (state == ON_ICE) {
+            if (_stillRun >= STILL_FOR) {
+                return transition(OFF_ICE, (_stillRun - 1 < room) ? _stillRun - 1 : room);
+            }
+        } else {
+            var count = 0;
+            var oldest = 0;
+            for (var i = 0; i < MOVING_WINDOW; i++) {
+                if ((_movingBits & (1 << i)) != 0) {
+                    count++;
+                    oldest = i;
+                }
+            }
+            if (count >= MOVING_NEEDED) {
+                return transition(ON_ICE, (oldest < room) ? oldest : room);
+            }
+        }
         return false;
     }
 
@@ -858,6 +951,8 @@ class ShiftDetector {
         _iceStreak = 0;
         _benchStreak = 0;
         _secondsInState = 0;
+        _stillRun = 0;
+        _movingBits = 0;
         return true;
     }
 
@@ -874,6 +969,8 @@ class ShiftDetector {
         _iceStreak = 0;
         _benchStreak = 0;
         _secondsInState = 0;
+        _stillRun = 0;
+        _movingBits = 0;
     }
 
     //! True when the accelerometer is actually delivering. Everything the

@@ -447,6 +447,48 @@ def has_position(path):
     return n
 
 
+# Broomball (ShiftDetector.tickStill): stillness ends a shift, sustained
+# movement starts one, heart rate takes no part. Mirrors the watch line for
+# line, including the floor and how far back each change is dated.
+STILL_MG, MOVING_MG, STILL_FOR = 40, 60, 10
+MOVING_WINDOW, MOVING_NEEDED, STILL_MIN_SEC = 15, 10, 20
+
+
+def run_still(rows, start_on_ice=True):
+    """Per-second on-ice flags from the broomball rules, dated back like the
+    watch dates them. Stale seconds hold the state and count toward the floor."""
+    state = 1 if start_on_ice else 0
+    flags = []
+    since = still = bits = 0
+    for r in mark_stale(rows):
+        since += 1
+        flags.append(state)
+        if r['stale']:
+            continue
+        m = r['motion']
+        if m < STILL_MG:
+            still += 1
+        elif m > MOVING_MG:
+            still = 0
+        bits = ((bits << 1) | (1 if m > MOVING_MG else 0)) & ((1 << MOVING_WINDOW) - 1)
+        if since < STILL_MIN_SEC:
+            continue
+        room = since - STILL_MIN_SEC
+        back = None
+        if state == 1 and still >= STILL_FOR:
+            back = min(still - 1, room)
+        elif state == 0:
+            on = [i for i in range(MOVING_WINDOW) if bits & (1 << i)]
+            if len(on) >= MOVING_NEEDED:
+                back = min(on[-1], room)
+        if back is not None:
+            state = 1 - state
+            for k in range(len(flags) - 1 - back, len(flags)):
+                flags[k] = state
+            since = still = bits = 0
+    return flags
+
+
 def _main(argv):
     args = list(argv)
     band = None
@@ -489,6 +531,14 @@ def _main(argv):
     if era_override is not None and era_override not in ERA_NAMES:
         raise SystemExit('--era must be one of: %s'
                          % ', '.join(sorted(ERA_NAMES)))
+    if '--broomball' in args:
+        args.remove('--broomball')
+        for path in args:
+            rows = load(path)
+            report(os.path.basename(path) + ' (broomball rules)', run_still(rows), len(rows), rows)
+            for start, end in shift_spans(run_still(rows)):
+                print('  shift %2d:%02d  %4d s' % (start // 60, start % 60, end - start))
+        return 0
     if '--band' in args:
         i = args.index('--band')
         band = args[i + 1]
