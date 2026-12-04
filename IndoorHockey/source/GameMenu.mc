@@ -57,7 +57,11 @@ module GameMenus {
             :title => WatchUi.loadResource($.Rez.Strings.MenuTitle) as String
         });
 
-        if (model.state == $.STATE_RUNNING) {
+        if (model.state == $.STATE_RUNNING && model.isCoaching()) {
+            // Coaching has no bench, so there is nothing to correct.
+            menu.addItem(new WatchUi.MenuItem(
+                WatchUi.loadResource($.Rez.Strings.MenuPause) as String, null, :pause, null));
+        } else if (model.state == $.STATE_RUNNING) {
             // The id carries the DIRECTION, not "flip whatever you are now".
             // The label is chosen here, at build time; :mark used to call
             // markSwitch(), which re-read onIce() when the item was selected.

@@ -277,12 +277,12 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
     //! there is no realistic way to page through one while skating. Swallowed
     //! rather than passed on so a stray press does nothing at all.
     public function onPreviousPage() as Boolean {
-        return swallow();
+        return swallow(false);
     }
 
     //! DOWN: as UP.
     public function onNextPage() as Boolean {
-        return swallow();
+        return swallow(true);
     }
 
     //! Swallow the press, but let a real button cancel a pending auto-end.
@@ -293,13 +293,14 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
     //! reset the idle clock - over and over, indefinitely - which is exactly
     //! the forgotten recording the auto-end exists to stop. A press has to be
     //! a press before it can count as somebody answering the question.
-    private function swallow() as Boolean {
+    private function swallow(forward as Boolean) as Boolean {
         if (fromButton() && _model.cancelAutoEnd()) {
             WatchUi.requestUpdate();
             return true;
         }
-        // Before the game, UP and DOWN (or a swipe) flip hockey/broomball.
-        if (_model.toggleGameKind()) {
+        // Before the game, UP and DOWN (or a swipe) step through hockey,
+        // broomball and coaching.
+        if (_model.toggleGameKind(forward)) {
             WatchUi.requestUpdate();
             return true;
         }
