@@ -58,6 +58,7 @@ class GameView extends WatchUi.View {
     private var _txtEndingGame as String = "ENDING GAME";
     private var _txtHockey as String = "HOCKEY";
     private var _txtBroomball as String = "BROOMBALL";
+    private var _txtCoaching as String = "COACHING";
 
     //! Constructor.
     public function initialize(model as GameModel) {
@@ -91,6 +92,7 @@ class GameView extends WatchUi.View {
         _txtEndingGame = WatchUi.loadResource($.Rez.Strings.LabelEndingGame) as String;
         _txtHockey = WatchUi.loadResource($.Rez.Strings.LabelHockey) as String;
         _txtBroomball = WatchUi.loadResource($.Rez.Strings.LabelBroomball) as String;
+        _txtCoaching = WatchUi.loadResource($.Rez.Strings.LabelCoaching) as String;
     }
 
     //! Start the once-a-second redraw.
@@ -213,12 +215,14 @@ class GameView extends WatchUi.View {
 
         if (_model.state == STATE_READY) {
             // The sport picker lives here: UP/DOWN flips it before the game.
-            text = (_model.gameKind == GAME_BROOMBALL ? _txtBroomball : _txtHockey)
-                + " " + _txtReady;
+            text = kindLabel() + " " + _txtReady;
             colour = Graphics.COLOR_YELLOW;
         } else if (_model.state == STATE_PAUSED) {
             text = _txtPaused;
             colour = Graphics.COLOR_YELLOW;
+        } else if (_model.isCoaching()) {
+            text = _txtCoaching;
+            colour = Graphics.COLOR_BLUE;
         } else {
             // Built only here: the other states replace it, and formatting a
             // clock every second to throw it away is the cost this file's
@@ -263,6 +267,15 @@ class GameView extends WatchUi.View {
             }
             drawFitted(dc, text, Y_SHIFT, w, h, colour,
                 [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+            return;
+        }
+
+        if (_model.isCoaching()) {
+            // No shift to time. The motion number is still worth a glance.
+            drawFitted(dc, _txtMotion + " " + _model.detector.motion, Y_SHIFT, w, h,
+                Graphics.COLOR_LT_GRAY,
+                [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
+                 Graphics.FONT_XTINY]);
             return;
         }
 
@@ -328,7 +341,9 @@ class GameView extends WatchUi.View {
 
         var heartRate = _model.currentHeartRate();
         var hrText = (heartRate == null || heartRate <= 0) ? "--" : heartRate.toString();
-        var text = hrText + " bpm   " + _model.shiftCount + " sh";
+        var text = _model.isCoaching()
+            ? hrText + " bpm"
+            : hrText + " bpm   " + _model.shiftCount + " sh";
 
         drawFitted(dc, text, Y_FOOT, w, h, Graphics.COLOR_LT_GRAY,
             [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
@@ -346,7 +361,7 @@ class GameView extends WatchUi.View {
     //! fill against, and inventing one would make the ring mean two different
     //! things depending on a state the player cannot see from the ring itself.
     private function drawShiftRing(dc as Graphics.Dc, w as Number, h as Number) as Void {
-        if (!_isRound || _model.state == STATE_READY) {
+        if (!_isRound || _model.state == STATE_READY || _model.isCoaching()) {
             return;
         }
 
@@ -394,11 +409,31 @@ class GameView extends WatchUi.View {
         dc.setPenWidth(1);
     }
 
+    //! The ready-screen name of the chosen game.
+    private function kindLabel() as String {
+        if (_model.gameKind == GAME_BROOMBALL) {
+            return _txtBroomball;
+        }
+        if (_model.gameKind == GAME_COACHING) {
+            return _txtCoaching;
+        }
+        return _txtHockey;
+    }
+
     //! The post-game card, drawn in place rather than as a separate view so
     //! that nothing has to be pushed from inside a confirmation callback.
     private function drawSummary(dc as Graphics.Dc, w as Number, h as Number) as Void {
         drawFitted(dc, _txtFinal, 0.115, w, h, Graphics.COLOR_LT_GRAY,
             [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+
+        if (_model.isCoaching()) {
+            drawFitted(dc, _txtCoaching, 0.37, w, h, Graphics.COLOR_BLUE,
+                [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+            drawFitted(dc, Fmt.clock(_model.totalPlayedMs()), 0.52, w, h,
+                Graphics.COLOR_WHITE,
+                [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM]);
+            return;
+        }
 
         var rows = [
             [_txtGame, Fmt.clock(_model.totalPlayedMs())],

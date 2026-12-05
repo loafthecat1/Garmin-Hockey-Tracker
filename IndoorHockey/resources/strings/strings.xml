@@ -3,8 +3,10 @@
     <string id="AppName">Hockey and Broomball</string>
     <string id="FitSessionName">Ice Hockey</string>
     <string id="FitSessionNameBroomball">Broomball</string>
+    <string id="FitSessionNameCoaching">Hockey Coaching</string>
     <string id="LabelHockey">HOCKEY</string>
     <string id="LabelBroomball">BROOMBALL</string>
+    <string id="LabelCoaching">COACHING</string>
     <string id="FitGame">Game (0 hockey, 1 broomball)</string>
 
     <!-- FIT field + unit labels (shown in Garmin Connect) -->

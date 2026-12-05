@@ -58,9 +58,15 @@ enum ActivityType {
 //! game is filed under the same FIT sport as hockey and told apart by the
 //! session name and by the `game` developer field (FIELD_GAME), which is what
 //! Priva reads. Chosen on the ready screen with UP/DOWN and remembered.
+//!
+//! Coaching is a skate with no shifts: the player is on the ice the whole
+//! session, so shift detection, the shift alerts, the ice/bench corrections
+//! and the shift fields are all switched off, and the activity is one block
+//! of time with heart rate, motion and (when it locks) GPS.
 enum GameKind {
     GAME_HOCKEY = 0,
-    GAME_BROOMBALL = 1
+    GAME_BROOMBALL = 1,
+    GAME_COACHING = 2
 }
 
 //! Owns the whole game.
@@ -435,21 +441,23 @@ class GameModel {
     private function loadGameKind() as Void {
         try {
             var stored = Application.Storage.getValue(GAME_KIND_KEY);
-            if (stored instanceof Number && stored == GAME_BROOMBALL) {
-                gameKind = GAME_BROOMBALL;
+            if (stored instanceof Number
+                    && (stored == GAME_BROOMBALL || stored == GAME_COACHING)) {
+                gameKind = stored;
             }
         } catch (ex) {
             // Storage unavailable: hockey, as before this fork.
         }
     }
 
-    //! Flip between hockey and broomball. Only before the game starts: the
-    //! session name and the `game` field are fixed once recording begins.
-    public function toggleGameKind() as Boolean {
+    //! Step through hockey, broomball and coaching. Only before the game
+    //! starts: the session name and the `game` field are fixed once recording
+    //! begins.
+    public function toggleGameKind(forward as Boolean) as Boolean {
         if (state != STATE_READY) {
             return false;
         }
-        gameKind = (gameKind == GAME_BROOMBALL) ? GAME_HOCKEY : GAME_BROOMBALL;
+        gameKind = (gameKind + (forward ? 1 : 2)) % 3;
         try {
             Application.Storage.setValue(GAME_KIND_KEY, gameKind);
         } catch (ex) {
@@ -594,9 +602,15 @@ class GameModel {
         return gameElapsedMs();
     }
 
-    //! True when the player is on the ice right now.
+    //! True when the player is on the ice right now. Always, when coaching:
+    //! there is no bench, so the whole session is one segment on the ice.
     public function onIce() as Boolean {
-        return detector.state == ON_ICE;
+        return isCoaching() || detector.state == ON_ICE;
+    }
+
+    //! A coaching session rather than a game: no shifts at all.
+    public function isCoaching() as Boolean {
+        return gameKind == GAME_COACHING;
     }
 
     //! Length of the segment in progress, whether that is a shift or a spell on
@@ -1293,7 +1307,7 @@ class GameModel {
     //! one, so a correction cannot invert itself if the detector flips between
     //! the player reading the label and choosing it.
     public function markSwitchTo(toIce as Boolean) as Void {
-        if (state != STATE_RUNNING) {
+        if (state != STATE_RUNNING || isCoaching()) {
             return;
         }
         // Already there: the detector agreed with the player before the
@@ -1449,7 +1463,9 @@ class GameModel {
         var heartRate = currentHeartRate();
 
         detector.observe(heartRate, freshSpeed());
-        if (detector.tick()) {
+        // The detector still runs when coaching - it supplies the motion
+        // trace and the idle clock - but its flips are not shifts.
+        if (detector.tick() && !isCoaching()) {
             // The detector flipped; it reports the state it has moved to, so
             // the segment that just ended was the other one.
             switchSegment(detector.state == ON_ICE, detector.backtrackMs());
@@ -1589,7 +1605,8 @@ class GameModel {
 
         writeRecordFields();
 
-        if (onTheIce && shiftAlerts && !_shiftAlerted && segmentMs() >= shiftTargetMs) {
+        if (onTheIce && shiftAlerts && !isCoaching() && !_shiftAlerted
+                && segmentMs() >= shiftTargetMs) {
             _shiftAlerted = true;
             alert(Attention.TONE_ALERT_HI,
                 [new Attention.VibeProfile(100, 500), new Attention.VibeProfile(0, 150),
@@ -1619,7 +1636,10 @@ class GameModel {
             _sensorWarned = false;
         }
 
-        trackIdle(onTheIce);
+        // Coaching is always "on the ice", so the idle clock reads the
+        // detector directly: a quarter hour of no skating still ends a
+        // session somebody forgot to stop.
+        trackIdle(isCoaching() ? detector.state == ON_ICE : onTheIce);
     }
 
     //! End a game nobody is playing any more.
@@ -2083,8 +2103,9 @@ class GameModel {
 
         // Outside the session block above: a watch with no ActivityRecording
         // writes no FIT file at all, and on that watch this ledger is the only
-        // record the game leaves behind.
-        if (keep) {
+        // record the game leaves behind. A coaching session is not a game, so
+        // it stays out of the season.
+        if (keep && !isCoaching()) {
             recordHistory();
         }
 
@@ -2117,7 +2138,9 @@ class GameModel {
             session.stop();
         }
         session.save();
-        recordHistory();
+        if (!isCoaching()) {
+            recordHistory();
+        }
         _session = null;
         clearFields();
     }
@@ -2133,9 +2156,7 @@ class GameModel {
         }
         try {
             _session = ActivityRecording.createSession({
-                :name => WatchUi.loadResource(gameKind == GAME_BROOMBALL
-                    ? $.Rez.Strings.FitSessionNameBroomball
-                    : $.Rez.Strings.FitSessionName) as String,
+                :name => WatchUi.loadResource(sessionNameRez()) as String,
                 :sport => hockeySport(),
                 :subSport => hockeySubSport()
             });
@@ -2161,6 +2182,18 @@ class GameModel {
             _session = null;
             clearFields();
         }
+    }
+
+    //! The activity name for the chosen game. Priva tells the kinds apart by
+    //! this name as well as by the `game` field, so it must not change.
+    private function sessionNameRez() as ResourceId {
+        if (gameKind == GAME_BROOMBALL) {
+            return $.Rez.Strings.FitSessionNameBroomball;
+        }
+        if (gameKind == GAME_COACHING) {
+            return $.Rez.Strings.FitSessionNameCoaching;
+        }
+        return $.Rez.Strings.FitSessionName;
     }
 
     //! False when there is no activity session, so the game is being timed
@@ -2398,6 +2431,13 @@ class GameModel {
         usedStrideCm = (strideLengthCm > 0) ? strideLengthCm : learnedStrideCm();
 
         createGameField(session);
+        if (isCoaching()) {
+            // No shifts, so none of the shift fields: only the per-second
+            // motion trace, which says how much skating the session had.
+            createDiagnosticFields(session);
+            writeSessionFields();
+            return;
+        }
         var ok = createSummaryFields(session);
         if (ok) { ok = createLapFields(session); }
         if (ok) { ok = createChartFields(session); }
