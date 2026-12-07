@@ -1,4 +1,5 @@
 # Unit tests: monkey.jungle plus the test sources. Never used for a release.
 #   monkeyc -f "monkey.jungle;fr165.jungle;test.jungle" -t ...
 #   monkeydo bin/test.prg fr165 -t
-base.sourcePath = source;test
+base.sourcePath = source;test;source-plain
+fr165.sourcePath = source;test;source-neon
