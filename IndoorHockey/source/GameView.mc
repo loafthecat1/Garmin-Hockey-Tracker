@@ -191,27 +191,36 @@ class GameView extends WatchUi.View {
         _model.closeFrame();
     }
 
-    //! A synthwave horizon on the ready screen: horizontal lines that close up
-    //! towards the horizon and rays fanning out from a vanishing point above
-    //! it. Dim, so the text over it still reads; never drawn during a game.
+    //! A synthwave horizon on the ready screen: a flat floor grid in
+    //! perspective, from the horizon down to the bottom edge. Dim, so the text
+    //! over it still reads; never drawn during a game.
     private function drawHorizonGrid(dc as Graphics.Dc, w as Number, h as Number) as Void {
-        var horizon = (h * 0.70).toNumber();
+        var horizon = (h * 0.66).toNumber();
+        // Vanishing point, above the horizon: the rays aim at it but stop at
+        // the horizon, because above that is sky and that is where the text is.
+        var vy = horizon - (h * 0.155);
+        var cx = w / 2;
         dc.setPenWidth(1);
         dc.setColor(GRID, Graphics.COLOR_TRANSPARENT);
-        // Spacing grows with the square of the step, which is what makes a flat
-        // floor read as receding.
-        for (var i = 0; i < 7; i++) {
-            var y = horizon + (i * i * 3) + (i * 4);
+
+        // Floor lines at evenly spaced depths. Projected, y - vy = c / depth,
+        // which is what crowds them towards the horizon and spreads them
+        // towards the viewer.
+        var c = (horizon - vy) * 8.0;
+        for (var depth = 8.0; depth > 2.0; depth -= 0.75) {
+            var y = (vy + (c / depth)).toNumber();
             if (y >= h) {
                 break;
             }
             dc.drawLine(0, y, w, y);
         }
-        // Rays converge on the centre but stop at the horizon: above it is sky,
-        // and that is where the text is.
-        var cx = w / 2;
-        for (var k = -6; k <= 6; k++) {
-            dc.drawLine(cx + (k * w / 40), horizon, cx + (k * w / 6), h);
+
+        // Rays evenly spaced where they meet the bottom edge, wide enough to
+        // fill the round screen's corners rather than run off them.
+        var step = w / 10;
+        var t = (horizon - vy) / (h - vy);
+        for (var k = -10; k <= 10; k++) {
+            dc.drawLine((cx + (k * step * t)).toNumber(), horizon, cx + (k * step), h);
         }
     }
 
