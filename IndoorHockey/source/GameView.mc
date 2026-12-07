@@ -22,12 +22,33 @@ import Toybox.WatchUi;
 
 class GameView extends WatchUi.View {
 
-    // Vertical anchors, as a fraction of screen height.
+    // Vertical anchors, as a fraction of screen height. The time of day sits
+    // higher than it used to, where the round screen is wide enough for it to
+    // be drawn at a readable size.
     private const Y_HEADER = 0.150;
-    private const Y_CLOCK  = 0.400;
-    private const Y_SHIFT  = 0.645;
-    private const Y_FOOT   = 0.830;
-    private const Y_TIME   = 0.920;
+    private const Y_CLOCK  = 0.395;
+    private const Y_SHIFT  = 0.630;
+    private const Y_FOOT   = 0.760;
+    private const Y_TIME   = 0.885;
+
+    // ---- Neon Grid palette ----
+    // Bright neon on pure black: on an AMOLED screen black pixels are off,
+    // so the look costs nothing and reads hard against the glass.
+    private const NEON_PINK  = 0xFF2BD6;
+    private const NEON_CYAN  = 0x22D3EE;
+    private const NEON_RED   = 0xFF3B3B;
+    private const NEON_GOLD  = 0xFFD23F;
+    private const LAVENDER   = 0xB9B0CC;
+    private const WHITE      = 0xFFFFFF;
+    // Glow: the same hue at roughly a third of the brightness, drawn behind.
+    private const GLOW_PINK  = 0x6B1259;
+    private const GLOW_CYAN  = 0x0E5560;
+    private const GLOW_RED   = 0x6B1818;
+    // The horizon grid on the ready screen, and the empty ring track. The
+    // track stays bright enough to read through rink glare (see
+    // drawShiftRing()); the grid is decoration and stays well back.
+    private const GRID       = 0x4A0F40;
+    private const TRACK      = 0x6E5F8A;
 
     // How much of the available chord a line may occupy.
     private const WIDTH_MARGIN = 0.94;
@@ -142,7 +163,7 @@ class GameView extends WatchUi.View {
         var w = dc.getWidth();
         var h = dc.getHeight();
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.setColor(WHITE, Graphics.COLOR_BLACK);
         dc.clear();
 
         // One instant for the whole frame. The header, the big clock and the
@@ -157,6 +178,9 @@ class GameView extends WatchUi.View {
             return;
         }
 
+        if (_model.state == STATE_READY) {
+            drawHorizonGrid(dc, w, h);
+        }
         drawShiftRing(dc, w, h);
         drawHeader(dc, w, h);
         drawClock(dc, w, h);
@@ -166,8 +190,47 @@ class GameView extends WatchUi.View {
         _model.closeFrame();
     }
 
-    //! Time of day, small, under the footer. Follows the watch's 12/24-hour
-    //! setting. The smallest font only, so it never crowds the footer line.
+    //! A synthwave horizon on the ready screen: horizontal lines that close up
+    //! towards the horizon and rays fanning out from a vanishing point above
+    //! it. Dim, so the text over it still reads; never drawn during a game.
+    private function drawHorizonGrid(dc as Graphics.Dc, w as Number, h as Number) as Void {
+        var horizon = (h * 0.70).toNumber();
+        dc.setPenWidth(1);
+        dc.setColor(GRID, Graphics.COLOR_TRANSPARENT);
+        // Spacing grows with the square of the step, which is what makes a flat
+        // floor read as receding.
+        for (var i = 0; i < 7; i++) {
+            var y = horizon + (i * i * 3) + (i * 4);
+            if (y >= h) {
+                break;
+            }
+            dc.drawLine(0, y, w, y);
+        }
+        // Rays converge on the centre but stop at the horizon: above it is sky,
+        // and that is where the text is.
+        var cx = w / 2;
+        for (var k = -6; k <= 6; k++) {
+            dc.drawLine(cx + (k * w / 40), horizon, cx + (k * w / 6), h);
+        }
+    }
+
+    //! Draw text with a neon glow: the glow colour offset a couple of pixels
+    //! each way, then the text itself on top. Five draws, so it is kept to a
+    //! handful of lines per frame.
+    private function drawGlow(dc as Graphics.Dc, x as Number, y as Number,
+                              font as Graphics.FontDefinition, text as String,
+                              colour as Number, glow as Number, justify as Number) as Void {
+        dc.setColor(glow, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x - 2, y, font, text, justify);
+        dc.drawText(x + 2, y, font, text, justify);
+        dc.drawText(x, y - 2, font, text, justify);
+        dc.drawText(x, y + 2, font, text, justify);
+        dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, font, text, justify);
+    }
+
+    //! Time of day, under the footer and large enough to read at a glance.
+    //! Follows the watch's 12/24-hour setting.
     private function drawTimeOfDay(dc as Graphics.Dc, w as Number, h as Number) as Void {
         var now = System.getClockTime();
         var hour = now.hour;
@@ -176,7 +239,8 @@ class GameView extends WatchUi.View {
             if (hour == 0) { hour = 12; }
         }
         var text = hour.toString() + ":" + now.min.format("%02d");
-        drawFitted(dc, text, Y_TIME, w, h, Graphics.COLOR_LT_GRAY, [Graphics.FONT_XTINY]);
+        drawFitted(dc, text, Y_TIME, w, h, WHITE,
+            [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
     }
 
     //! Total ice time, and the state when it is not simply running.
@@ -195,8 +259,8 @@ class GameView extends WatchUi.View {
             // by itself is only useful if it says how long there is to stop it.
             // Built every second, as the running header already is.
             var left = (_model.endArmRemainingMs() + 999) / 1000;
-            drawFitted(dc, _txtEndingGame + " " + left.toString(),
-                Y_HEADER, w, h, Graphics.COLOR_RED,
+            drawFittedGlow(dc, _txtEndingGame + " " + left.toString(),
+                Y_HEADER, w, h, NEON_RED, GLOW_RED,
                 [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
                  Graphics.FONT_XTINY]);
             return;
@@ -210,45 +274,47 @@ class GameView extends WatchUi.View {
         if (_model.pauseHoldArmed()) {
             drawFitted(dc,
                 _model.pauseHoldReady() ? _txtReleaseToPause : _txtHoldToPause,
-                Y_HEADER, w, h, Graphics.COLOR_YELLOW,
+                Y_HEADER, w, h, NEON_GOLD,
                 [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
                  Graphics.FONT_XTINY]);
             return;
         }
 
         var text = "";
-        var colour = Graphics.COLOR_LT_GRAY;
+        var colour = LAVENDER;
+        var glow = GLOW_CYAN;
 
         if (_model.state == STATE_READY) {
             // The sport picker lives here: UP/DOWN steps through it before
-            // the game. Yellow says ready; the full name leaves no room for
+            // the game. Magenta says ready; the full name leaves no room for
             // the word.
             text = kindLabel();
-            colour = Graphics.COLOR_YELLOW;
+            colour = NEON_PINK;
+            glow = GLOW_PINK;
         } else if (_model.state == STATE_PAUSED) {
             text = _txtPaused;
-            colour = Graphics.COLOR_YELLOW;
+            colour = NEON_GOLD;
+            glow = 0x5C4A10;
         } else if (!_model.tracksShifts()) {
             text = _model.isPractice() ? _txtPractice : _txtCoaching;
-            colour = Graphics.COLOR_BLUE;
+            colour = NEON_CYAN;
         } else {
             // Built only here: the other states replace it, and formatting a
             // clock every second to throw it away is the cost this file's
             // string caching exists to avoid.
             text = _txtIce + " " + Fmt.clock(_model.iceTimeMs());
-            colour = Graphics.COLOR_BLUE;
+            colour = NEON_CYAN;
         }
 
-        drawFitted(dc, text, Y_HEADER, w, h, colour,
+        drawFittedGlow(dc, text.toUpper(), Y_HEADER, w, h, colour, glow,
             [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
     }
 
     //! The big clock: how long the game has been running, counting up.
     private function drawClock(dc as Graphics.Dc, w as Number, h as Number) as Void {
         var text = Fmt.clock(_model.clockMs());
-        var colour = (_model.state == STATE_PAUSED)
-            ? Graphics.COLOR_YELLOW : Graphics.COLOR_WHITE;
-        drawFitted(dc, text, Y_CLOCK, w, h, colour,
+        var colour = (_model.state == STATE_PAUSED) ? NEON_GOLD : WHITE;
+        drawFittedGlow(dc, text, Y_CLOCK, w, h, colour, GLOW_CYAN,
             [Graphics.FONT_NUMBER_HOT, Graphics.FONT_NUMBER_MEDIUM,
              Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM]);
     }
@@ -266,12 +332,12 @@ class GameView extends WatchUi.View {
             // of waving confirms the one thing that silently breaks.
             var detector = _model.detector;
             var text = _txtMotion + " " + detector.motion;
-            var colour = Graphics.COLOR_LT_GRAY;
+            var colour = LAVENDER;
             if (!detector.hasMotionSensor) {
                 text = _txtNoSensor;
-                colour = Graphics.COLOR_RED;
+                colour = NEON_RED;
             } else if (detector.motion >= detector.threshold) {
-                colour = Graphics.COLOR_GREEN;
+                colour = NEON_CYAN;
             }
             drawFitted(dc, text, Y_SHIFT, w, h, colour,
                 [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
@@ -281,7 +347,7 @@ class GameView extends WatchUi.View {
         if (!_model.tracksShifts()) {
             // No shift to time. The motion number is still worth a glance.
             drawFitted(dc, _txtMotion + " " + _model.detector.motion, Y_SHIFT, w, h,
-                Graphics.COLOR_LT_GRAY,
+                LAVENDER,
                 [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
                  Graphics.FONT_XTINY]);
             return;
@@ -289,13 +355,14 @@ class GameView extends WatchUi.View {
 
         var elapsed = _model.segmentMs();
         var label = _model.onIce() ? _txtOnIce : _txtBench;
-        var colour = Graphics.COLOR_BLUE;
+        var colour = LAVENDER;
 
         if (_model.onIce()) {
             colour = shiftColour(elapsed, _model.shiftTargetMs);
         }
 
-        drawFitted(dc, label + " " + Fmt.clock(elapsed), Y_SHIFT, w, h, colour,
+        drawFittedGlow(dc, label + " " + Fmt.clock(elapsed), Y_SHIFT, w, h, colour,
+            glowOf(colour),
             [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
     }
 
@@ -304,6 +371,14 @@ class GameView extends WatchUi.View {
     private const PEN_RING = 5;
     private const PEN_OVER = 11;
 
+    //! The glow that goes behind a neon colour.
+    private function glowOf(colour as Number) as Number {
+        if (colour == NEON_PINK) { return GLOW_PINK; }
+        if (colour == NEON_RED) { return GLOW_RED; }
+        if (colour == NEON_CYAN) { return GLOW_CYAN; }
+        return 0x3A3346;
+    }
+
     //! How a shift of this length against this target should be coloured.
     //!
     //! Read by both the shift line and the ring around it. They used to carry
@@ -311,17 +386,21 @@ class GameView extends WatchUi.View {
     //! the ring turned red at twice the target while the number turned red at
     //! 1.3x, so a 90-second shift against a 60-second target showed a red
     //! number inside an orange ring. One function, one answer.
-    private function shiftColour(elapsed as Number, target as Number) as Graphics.ColorValue {
+    //!
+    //! Neon: cyan within target, magenta once over, red once well over. Cyan
+    //! and magenta differ in lightness as well as hue, and the ring thickens
+    //! past the target, so the signal never rests on colour alone.
+    private function shiftColour(elapsed as Number, target as Number) as Number {
         if (target <= 0) {
-            return Graphics.COLOR_GREEN;
+            return NEON_CYAN;
         }
         if (elapsed >= (target * 13) / 10) {
-            return Graphics.COLOR_RED;
+            return NEON_RED;
         }
         if (elapsed >= target) {
-            return Graphics.COLOR_ORANGE;
+            return NEON_PINK;
         }
-        return Graphics.COLOR_GREEN;
+        return NEON_CYAN;
     }
 
     //! Heart rate and shift count, the two numbers worth a glance mid-game.
@@ -336,13 +415,13 @@ class GameView extends WatchUi.View {
         // and warning there would cry wolf before every single game.
         if ((_model.state == STATE_RUNNING || _model.state == STATE_PAUSED)
                 && !_model.isWritingFit()) {
-            drawFitted(dc, _txtNotRecording, Y_FOOT, w, h, Graphics.COLOR_RED,
+            drawFitted(dc, _txtNotRecording, Y_FOOT, w, h, NEON_RED,
                 [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
             return;
         }
 
         if (_model.state == STATE_RUNNING && !_model.detector.isHealthy()) {
-            drawFitted(dc, _txtNoSensor, Y_FOOT, w, h, Graphics.COLOR_RED,
+            drawFitted(dc, _txtNoSensor, Y_FOOT, w, h, NEON_RED,
                 [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
             return;
         }
@@ -350,10 +429,10 @@ class GameView extends WatchUi.View {
         var heartRate = _model.currentHeartRate();
         var hrText = (heartRate == null || heartRate <= 0) ? "--" : heartRate.toString();
         var text = !_model.tracksShifts()
-            ? hrText + " bpm"
-            : hrText + " bpm   " + _model.shiftCount + " sh";
+            ? hrText + " BPM"
+            : hrText + " BPM  ·  " + _model.shiftCount + " SH";
 
-        drawFitted(dc, text, Y_FOOT, w, h, Graphics.COLOR_LT_GRAY,
+        drawFitted(dc, text, Y_FOOT, w, h, LAVENDER,
             [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
     }
 
@@ -384,7 +463,7 @@ class GameView extends WatchUi.View {
         // stroke at the very edge of the screen, which through rink glare at
         // arm's length read as no ring at all - the same as the bench.
         dc.setPenWidth(PEN_RING);
-        dc.setColor(0x999999, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(TRACK, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(centreX, centreY, radius);
 
         var target = _model.shiftTargetMs;
@@ -394,7 +473,7 @@ class GameView extends WatchUi.View {
             return;
         }
 
-        dc.setColor(shiftColour(elapsed, target), Graphics.COLOR_TRANSPARENT);
+        var colour = shiftColour(elapsed, target);
 
         if (elapsed >= target) {
             // Past the target the ring is full, so it cannot grow any further
@@ -406,14 +485,31 @@ class GameView extends WatchUi.View {
             // full turn asks drawArc for an arc whose start equals its end, and
             // what it does with that is undocumented. A circle is the same
             // shape with defined behaviour.
+            dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(PEN_OVER);
             dc.drawCircle(centreX, centreY, radius);
             dc.setPenWidth(1);
             return;
         }
 
-        var sweep = 360.0 * (elapsed.toFloat() / target.toFloat());
+        // Within target the ring runs cyan, and its last quarter turns magenta
+        // as a warning that the target is close - the same signal the mockup
+        // drew. A wide dim stroke underneath is the glow.
+        var fraction = elapsed.toFloat() / target.toFloat();
+        var sweep = 360.0 * fraction;
+        var warnAt = 270.0;
+        dc.setPenWidth(PEN_RING + 6);
+        dc.setColor(GLOW_CYAN, Graphics.COLOR_TRANSPARENT);
         dc.drawArc(centreX, centreY, radius, Graphics.ARC_CLOCKWISE, 90, 90.0 - sweep);
+        dc.setPenWidth(PEN_RING);
+        dc.setColor(NEON_CYAN, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(centreX, centreY, radius, Graphics.ARC_CLOCKWISE, 90,
+            90.0 - (sweep < warnAt ? sweep : warnAt));
+        if (sweep > warnAt) {
+            dc.setColor(NEON_PINK, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(centreX, centreY, radius, Graphics.ARC_CLOCKWISE,
+                90.0 - warnAt, 90.0 - sweep);
+        }
         dc.setPenWidth(1);
     }
 
@@ -426,35 +522,48 @@ class GameView extends WatchUi.View {
     //! The post-game card, drawn in place rather than as a separate view so
     //! that nothing has to be pushed from inside a confirmation callback.
     private function drawSummary(dc as Graphics.Dc, w as Number, h as Number) as Void {
-        drawFitted(dc, _txtFinal, 0.115, w, h, Graphics.COLOR_LT_GRAY,
-            [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        drawFittedGlow(dc, _txtFinal, 0.13, w, h, NEON_PINK, GLOW_PINK,
+            [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
 
         if (!_model.tracksShifts()) {
-            drawFitted(dc, kindLabel(), 0.37, w, h, Graphics.COLOR_BLUE,
+            drawFittedGlow(dc, kindLabel(), 0.37, w, h, NEON_CYAN, GLOW_CYAN,
                 [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
-            drawFitted(dc, Fmt.clock(_model.totalPlayedMs()), 0.52, w, h,
-                Graphics.COLOR_WHITE,
+            drawFittedGlow(dc, Fmt.clock(_model.totalPlayedMs()), 0.53, w, h,
+                WHITE, GLOW_CYAN,
                 [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM]);
             return;
         }
 
+        // Label on the left, value on the right, the value coloured where it
+        // is one of the two numbers the app exists for.
         var rows = [
-            [_txtGame, Fmt.clock(_model.totalPlayedMs())],
-            [_txtShifts, _model.shiftCount.toString()],
-            [_txtIce, Fmt.clock(_model.iceTimeMs())],
-            [_txtAvg, Fmt.clock(_model.averageShiftMs())],
-            [_txtWorkRest, workRestText()],
-            [_txtIceHr, hrText()]
+            [_txtGame, Fmt.clock(_model.totalPlayedMs()), WHITE],
+            [_txtShifts, _model.shiftCount.toString(), WHITE],
+            [_txtIce, Fmt.clock(_model.iceTimeMs()), NEON_CYAN],
+            [_txtAvg, Fmt.clock(_model.averageShiftMs()), WHITE],
+            [_txtWorkRest, workRestText(), WHITE],
+            [_txtIceHr, hrText(), NEON_PINK]
         ];
 
-        // Six rows rather than five, so the spacing is tighter than it was.
-        var top = 0.255;
-        var step = 0.112;
+        var top = 0.265;
+        var step = 0.105;
+        var font = Graphics.FONT_TINY;
+        var cx = w / 2;
         for (var i = 0; i < rows.size(); i++) {
-            var row = rows[i] as Array<String>;
-            drawFitted(dc, row[0] + "  " + row[1], top + (step * i), w, h,
-                Graphics.COLOR_WHITE,
-                [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+            var row = rows[i] as Array;
+            var y = (h * (top + (step * i))).toNumber();
+            // Each row uses the chord at its own height, so the columns hug
+            // the round edge instead of a fixed box that wastes the middle.
+            var half = usableWidth(y, dc.getFontHeight(font), w, h) / 2;
+            if (half > (w * 0.36).toNumber()) {
+                half = (w * 0.36).toNumber();
+            }
+            dc.setColor(LAVENDER, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx - half, y, font, (row[0] as String).toUpper(),
+                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.setColor(row[2] as Number, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + half, y, font, row[1] as String,
+                Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
@@ -495,6 +604,16 @@ class GameView extends WatchUi.View {
         var font = fittingFont(dc, text, centreY, w, h, candidates);
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w / 2, centreY, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! drawFitted(), with a neon glow behind the text.
+    private function drawFittedGlow(dc as Graphics.Dc, text as String, yFraction as Float,
+                                    w as Number, h as Number, colour as Number, glow as Number,
+                                    candidates as Array<Graphics.FontDefinition>) as Void {
+        var centreY = (h * yFraction).toNumber();
+        var font = fittingFont(dc, text, centreY, w, h, candidates);
+        drawGlow(dc, w / 2, centreY, font, text, colour, glow,
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! The largest candidate font whose rendering of this text fits the width
