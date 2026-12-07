@@ -4,9 +4,17 @@
     <string id="FitSessionName">Ice Hockey</string>
     <string id="FitSessionNameBroomball">Broomball</string>
     <string id="FitSessionNameCoaching">Hockey Coaching</string>
-    <string id="LabelHockey">HOCKEY</string>
-    <string id="LabelBroomball">BROOMBALL</string>
+    <string id="FitSessionNameBroomballCoaching">Broomball Coaching</string>
+    <string id="FitSessionNameHockeyPractice">Hockey Practice</string>
+    <string id="FitSessionNameBroomballPractice">Broomball Practice</string>
+    <string id="LabelHockeyGame">HOCKEY GAME</string>
+    <string id="LabelBroomballGame">BROOMBALL GAME</string>
+    <string id="LabelHockeyCoaching">HOCKEY COACHING</string>
+    <string id="LabelBroomballCoaching">BROOMBALL COACHING</string>
+    <string id="LabelHockeyPractice">HOCKEY PRACTICE</string>
+    <string id="LabelBroomballPractice">BROOMBALL PRACTICE</string>
     <string id="LabelCoaching">COACHING</string>
+    <string id="LabelPractice">PRACTICE</string>
     <string id="FitGame">Game (0 hockey, 1 broomball)</string>
 
     <!-- FIT field + unit labels (shown in Garmin Connect) -->
@@ -67,7 +75,6 @@
     <string id="UnitBpmPerMin">bpm/min</string>
 
     <!-- On-screen labels -->
-    <string id="LabelReady">READY</string>
     <string id="LabelPaused">PAUSED</string>
     <string id="LabelFinal">FINAL</string>
     <string id="LabelOnIce">ON</string>

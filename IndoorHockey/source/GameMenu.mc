@@ -57,8 +57,8 @@ module GameMenus {
             :title => WatchUi.loadResource($.Rez.Strings.MenuTitle) as String
         });
 
-        if (model.state == $.STATE_RUNNING && model.isCoaching()) {
-            // Coaching has no bench, so there is nothing to correct.
+        if (model.state == $.STATE_RUNNING && !model.tracksShifts()) {
+            // Coaching and practice have no bench, so there is nothing to correct.
             menu.addItem(new WatchUi.MenuItem(
                 WatchUi.loadResource($.Rez.Strings.MenuPause) as String, null, :pause, null));
         } else if (model.state == $.STATE_RUNNING) {
