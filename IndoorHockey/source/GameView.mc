@@ -39,7 +39,6 @@ class GameView extends WatchUi.View {
     // Strings that never change, loaded once. Loading a resource is expensive
     // and this view redraws every second for as long as the game runs, which
     // now has no upper bound.
-    private var _txtReady as String = "READY";
     private var _txtPaused as String = "PAUSED";
     private var _txtFinal as String = "FINAL";
     private var _txtNotRecording as String = "NOT RECORDING";
@@ -56,9 +55,9 @@ class GameView extends WatchUi.View {
     private var _txtHoldToPause as String = "KEEP HOLDING";
     private var _txtReleaseToPause as String = "LET GO TO PAUSE";
     private var _txtEndingGame as String = "ENDING GAME";
-    private var _txtHockey as String = "HOCKEY";
-    private var _txtBroomball as String = "BROOMBALL";
     private var _txtCoaching as String = "COACHING";
+    private var _txtPractice as String = "PRACTICE";
+    private var _txtKinds as Array<String> = [] as Array<String>;
 
     //! Constructor.
     public function initialize(model as GameModel) {
@@ -71,7 +70,6 @@ class GameView extends WatchUi.View {
         var settings = System.getDeviceSettings();
         _isRound = (settings.screenShape == System.SCREEN_SHAPE_ROUND);
 
-        _txtReady = WatchUi.loadResource($.Rez.Strings.LabelReady) as String;
         _txtPaused = WatchUi.loadResource($.Rez.Strings.LabelPaused) as String;
         _txtFinal = WatchUi.loadResource($.Rez.Strings.LabelFinal) as String;
         _txtNotRecording =
@@ -90,9 +88,17 @@ class GameView extends WatchUi.View {
         _txtReleaseToPause =
             WatchUi.loadResource($.Rez.Strings.LabelReleaseToPause) as String;
         _txtEndingGame = WatchUi.loadResource($.Rez.Strings.LabelEndingGame) as String;
-        _txtHockey = WatchUi.loadResource($.Rez.Strings.LabelHockey) as String;
-        _txtBroomball = WatchUi.loadResource($.Rez.Strings.LabelBroomball) as String;
         _txtCoaching = WatchUi.loadResource($.Rez.Strings.LabelCoaching) as String;
+        _txtPractice = WatchUi.loadResource($.Rez.Strings.LabelPractice) as String;
+        // In GameKind order.
+        _txtKinds = [
+            WatchUi.loadResource($.Rez.Strings.LabelHockeyGame) as String,
+            WatchUi.loadResource($.Rez.Strings.LabelBroomballGame) as String,
+            WatchUi.loadResource($.Rez.Strings.LabelHockeyCoaching) as String,
+            WatchUi.loadResource($.Rez.Strings.LabelBroomballCoaching) as String,
+            WatchUi.loadResource($.Rez.Strings.LabelHockeyPractice) as String,
+            WatchUi.loadResource($.Rez.Strings.LabelBroomballPractice) as String
+        ] as Array<String>;
     }
 
     //! Start the once-a-second redraw.
@@ -214,14 +220,16 @@ class GameView extends WatchUi.View {
         var colour = Graphics.COLOR_LT_GRAY;
 
         if (_model.state == STATE_READY) {
-            // The sport picker lives here: UP/DOWN flips it before the game.
-            text = kindLabel() + " " + _txtReady;
+            // The sport picker lives here: UP/DOWN steps through it before
+            // the game. Yellow says ready; the full name leaves no room for
+            // the word.
+            text = kindLabel();
             colour = Graphics.COLOR_YELLOW;
         } else if (_model.state == STATE_PAUSED) {
             text = _txtPaused;
             colour = Graphics.COLOR_YELLOW;
-        } else if (_model.isCoaching()) {
-            text = _txtCoaching;
+        } else if (!_model.tracksShifts()) {
+            text = _model.isPractice() ? _txtPractice : _txtCoaching;
             colour = Graphics.COLOR_BLUE;
         } else {
             // Built only here: the other states replace it, and formatting a
@@ -270,7 +278,7 @@ class GameView extends WatchUi.View {
             return;
         }
 
-        if (_model.isCoaching()) {
+        if (!_model.tracksShifts()) {
             // No shift to time. The motion number is still worth a glance.
             drawFitted(dc, _txtMotion + " " + _model.detector.motion, Y_SHIFT, w, h,
                 Graphics.COLOR_LT_GRAY,
@@ -341,7 +349,7 @@ class GameView extends WatchUi.View {
 
         var heartRate = _model.currentHeartRate();
         var hrText = (heartRate == null || heartRate <= 0) ? "--" : heartRate.toString();
-        var text = _model.isCoaching()
+        var text = !_model.tracksShifts()
             ? hrText + " bpm"
             : hrText + " bpm   " + _model.shiftCount + " sh";
 
@@ -361,7 +369,7 @@ class GameView extends WatchUi.View {
     //! fill against, and inventing one would make the ring mean two different
     //! things depending on a state the player cannot see from the ring itself.
     private function drawShiftRing(dc as Graphics.Dc, w as Number, h as Number) as Void {
-        if (!_isRound || _model.state == STATE_READY || _model.isCoaching()) {
+        if (!_isRound || _model.state == STATE_READY || !_model.tracksShifts()) {
             return;
         }
 
@@ -409,15 +417,10 @@ class GameView extends WatchUi.View {
         dc.setPenWidth(1);
     }
 
-    //! The ready-screen name of the chosen game.
+    //! The full name of the chosen game kind, e.g. "BROOMBALL PRACTICE".
     private function kindLabel() as String {
-        if (_model.gameKind == GAME_BROOMBALL) {
-            return _txtBroomball;
-        }
-        if (_model.gameKind == GAME_COACHING) {
-            return _txtCoaching;
-        }
-        return _txtHockey;
+        var kind = _model.gameKind;
+        return (kind >= 0 && kind < _txtKinds.size()) ? _txtKinds[kind] : "";
     }
 
     //! The post-game card, drawn in place rather than as a separate view so
@@ -426,8 +429,8 @@ class GameView extends WatchUi.View {
         drawFitted(dc, _txtFinal, 0.115, w, h, Graphics.COLOR_LT_GRAY,
             [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
 
-        if (_model.isCoaching()) {
-            drawFitted(dc, _txtCoaching, 0.37, w, h, Graphics.COLOR_BLUE,
+        if (!_model.tracksShifts()) {
+            drawFitted(dc, kindLabel(), 0.37, w, h, Graphics.COLOR_BLUE,
                 [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
             drawFitted(dc, Fmt.clock(_model.totalPlayedMs()), 0.52, w, h,
                 Graphics.COLOR_WHITE,
