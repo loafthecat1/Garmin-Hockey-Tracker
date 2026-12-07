@@ -1,1 +1,8 @@
 project.manifest = manifest.xml
+
+# Neon Grid display fonts (resources-neon, from tools/make_fonts.py) are drawn
+# for the Forerunner 165's 390x390 screen only. Every other device gets
+# source-plain, which hands back the watch's built-in fonts instead.
+base.sourcePath = source;source-plain
+fr165.sourcePath = source;source-neon
+fr165.resourcePath = $(fr165.resourcePath);resources-neon

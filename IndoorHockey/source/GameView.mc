@@ -90,6 +90,7 @@ class GameView extends WatchUi.View {
     public function onLayout(dc as Graphics.Dc) as Void {
         var settings = System.getDeviceSettings();
         _isRound = (settings.screenShape == System.SCREEN_SHAPE_ROUND);
+        ScreenFonts.load();
 
         _txtPaused = WatchUi.loadResource($.Rez.Strings.LabelPaused) as String;
         _txtFinal = WatchUi.loadResource($.Rez.Strings.LabelFinal) as String;
@@ -218,7 +219,7 @@ class GameView extends WatchUi.View {
     //! each way, then the text itself on top. Five draws, so it is kept to a
     //! handful of lines per frame.
     private function drawGlow(dc as Graphics.Dc, x as Number, y as Number,
-                              font as Graphics.FontDefinition, text as String,
+                              font as Graphics.FontType, text as String,
                               colour as Number, glow as Number, justify as Number) as Void {
         dc.setColor(glow, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x - 2, y, font, text, justify);
@@ -239,8 +240,7 @@ class GameView extends WatchUi.View {
             if (hour == 0) { hour = 12; }
         }
         var text = hour.toString() + ":" + now.min.format("%02d");
-        drawFitted(dc, text, Y_TIME, w, h, WHITE,
-            [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawFitted(dc, text, Y_TIME, w, h, WHITE, ScreenFonts.mid());
     }
 
     //! Total ice time, and the state when it is not simply running.
@@ -261,8 +261,7 @@ class GameView extends WatchUi.View {
             var left = (_model.endArmRemainingMs() + 999) / 1000;
             drawFittedGlow(dc, _txtEndingGame + " " + left.toString(),
                 Y_HEADER, w, h, NEON_RED, GLOW_RED,
-                [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
-                 Graphics.FONT_XTINY]);
+                ScreenFonts.header());
             return;
         }
 
@@ -275,8 +274,7 @@ class GameView extends WatchUi.View {
             drawFitted(dc,
                 _model.pauseHoldReady() ? _txtReleaseToPause : _txtHoldToPause,
                 Y_HEADER, w, h, NEON_GOLD,
-                [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
-                 Graphics.FONT_XTINY]);
+                ScreenFonts.header());
             return;
         }
 
@@ -307,7 +305,7 @@ class GameView extends WatchUi.View {
         }
 
         drawFittedGlow(dc, text.toUpper(), Y_HEADER, w, h, colour, glow,
-            [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+            ScreenFonts.header());
     }
 
     //! The big clock: how long the game has been running, counting up.
@@ -315,8 +313,7 @@ class GameView extends WatchUi.View {
         var text = Fmt.clock(_model.clockMs());
         var colour = (_model.state == STATE_PAUSED) ? NEON_GOLD : WHITE;
         drawFittedGlow(dc, text, Y_CLOCK, w, h, colour, GLOW_CYAN,
-            [Graphics.FONT_NUMBER_HOT, Graphics.FONT_NUMBER_MEDIUM,
-             Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM]);
+            ScreenFonts.clock());
     }
 
     //! On the ice, or on the bench, and for how long.
@@ -339,17 +336,14 @@ class GameView extends WatchUi.View {
             } else if (detector.motion >= detector.threshold) {
                 colour = NEON_CYAN;
             }
-            drawFitted(dc, text, Y_SHIFT, w, h, colour,
-                [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+            drawFitted(dc, text.toUpper(), Y_SHIFT, w, h, colour, ScreenFonts.mid());
             return;
         }
 
         if (!_model.tracksShifts()) {
             // No shift to time. The motion number is still worth a glance.
-            drawFitted(dc, _txtMotion + " " + _model.detector.motion, Y_SHIFT, w, h,
-                LAVENDER,
-                [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY,
-                 Graphics.FONT_XTINY]);
+            drawFitted(dc, (_txtMotion + " " + _model.detector.motion).toUpper(),
+                Y_SHIFT, w, h, LAVENDER, ScreenFonts.mid());
             return;
         }
 
@@ -361,9 +355,8 @@ class GameView extends WatchUi.View {
             colour = shiftColour(elapsed, _model.shiftTargetMs);
         }
 
-        drawFittedGlow(dc, label + " " + Fmt.clock(elapsed), Y_SHIFT, w, h, colour,
-            glowOf(colour),
-            [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawFittedGlow(dc, (label + " " + Fmt.clock(elapsed)).toUpper(), Y_SHIFT, w, h,
+            colour, glowOf(colour), ScreenFonts.shift());
     }
 
     // Ring stroke widths: the normal one, and the heavier one used past the
@@ -416,13 +409,13 @@ class GameView extends WatchUi.View {
         if ((_model.state == STATE_RUNNING || _model.state == STATE_PAUSED)
                 && !_model.isWritingFit()) {
             drawFitted(dc, _txtNotRecording, Y_FOOT, w, h, NEON_RED,
-                [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+                ScreenFonts.body());
             return;
         }
 
         if (_model.state == STATE_RUNNING && !_model.detector.isHealthy()) {
             drawFitted(dc, _txtNoSensor, Y_FOOT, w, h, NEON_RED,
-                [Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+                ScreenFonts.body());
             return;
         }
 
@@ -432,8 +425,7 @@ class GameView extends WatchUi.View {
             ? hrText + " BPM"
             : hrText + " BPM  ·  " + _model.shiftCount + " SH";
 
-        drawFitted(dc, text, Y_FOOT, w, h, LAVENDER,
-            [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+        drawFitted(dc, text, Y_FOOT, w, h, LAVENDER, ScreenFonts.body());
     }
 
     //! A ring around the edge showing the shift in progress against the target.
@@ -522,15 +514,14 @@ class GameView extends WatchUi.View {
     //! The post-game card, drawn in place rather than as a separate view so
     //! that nothing has to be pushed from inside a confirmation callback.
     private function drawSummary(dc as Graphics.Dc, w as Number, h as Number) as Void {
-        drawFittedGlow(dc, _txtFinal, 0.13, w, h, NEON_PINK, GLOW_PINK,
-            [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]);
+        drawFittedGlow(dc, _txtFinal.toUpper(), 0.13, w, h, NEON_PINK, GLOW_PINK,
+            ScreenFonts.mid());
 
         if (!_model.tracksShifts()) {
-            drawFittedGlow(dc, kindLabel(), 0.37, w, h, NEON_CYAN, GLOW_CYAN,
-                [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY]);
+            drawFittedGlow(dc, kindLabel().toUpper(), 0.37, w, h, NEON_CYAN, GLOW_CYAN,
+                ScreenFonts.header());
             drawFittedGlow(dc, Fmt.clock(_model.totalPlayedMs()), 0.53, w, h,
-                WHITE, GLOW_CYAN,
-                [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM]);
+                WHITE, GLOW_CYAN, ScreenFonts.clockSmall());
             return;
         }
 
@@ -547,7 +538,7 @@ class GameView extends WatchUi.View {
 
         var top = 0.265;
         var step = 0.105;
-        var font = Graphics.FONT_TINY;
+        var font = ScreenFonts.row();
         var cx = w / 2;
         for (var i = 0; i < rows.size(); i++) {
             var row = rows[i] as Array;
@@ -599,7 +590,7 @@ class GameView extends WatchUi.View {
     //! Draw one centred line at the largest font that actually fits.
     private function drawFitted(dc as Graphics.Dc, text as String, yFraction as Float,
                                 w as Number, h as Number, colour as Number,
-                                candidates as Array<Graphics.FontDefinition>) as Void {
+                                candidates as Array<Graphics.FontType>) as Void {
         var centreY = (h * yFraction).toNumber();
         var font = fittingFont(dc, text, centreY, w, h, candidates);
         dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
@@ -609,7 +600,7 @@ class GameView extends WatchUi.View {
     //! drawFitted(), with a neon glow behind the text.
     private function drawFittedGlow(dc as Graphics.Dc, text as String, yFraction as Float,
                                     w as Number, h as Number, colour as Number, glow as Number,
-                                    candidates as Array<Graphics.FontDefinition>) as Void {
+                                    candidates as Array<Graphics.FontType>) as Void {
         var centreY = (h * yFraction).toNumber();
         var font = fittingFont(dc, text, centreY, w, h, candidates);
         drawGlow(dc, w / 2, centreY, font, text, colour, glow,
@@ -620,7 +611,7 @@ class GameView extends WatchUi.View {
     //! available at this height. Falls back to the smallest candidate.
     private function fittingFont(dc as Graphics.Dc, text as String, centreY as Number,
                                  w as Number, h as Number,
-                                 candidates as Array<Graphics.FontDefinition>) as Graphics.FontDefinition {
+                                 candidates as Array<Graphics.FontType>) as Graphics.FontType {
         for (var i = 0; i < candidates.size(); i++) {
             var font = candidates[i];
             var height = dc.getFontHeight(font);
