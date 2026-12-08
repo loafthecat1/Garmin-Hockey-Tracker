@@ -53,6 +53,17 @@ function onlyGamesTrackShifts(logger as Logger) as Boolean {
     return true;
 }
 
+(:test)
+function gamesUseStillnessRules(logger as Logger) as Boolean {
+    for (var kind = 0; kind < GAME_KINDS; kind++) {
+        var model = modelOf(kind);
+        model.start();
+        Test.assertEqual(model.detector.stillMode, kind == GAME_HOCKEY || kind == GAME_BROOMBALL);
+        model.endGame(false);
+    }
+    return true;
+}
+
 //! Run a whole no-shift session of one kind and check no shift ever appears.
 function noShiftSession(kind as Number) as Void {
     var model = modelOf(kind);
