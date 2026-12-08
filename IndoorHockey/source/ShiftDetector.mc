@@ -305,6 +305,15 @@ class ShiftDetector {
     //
     // One game. It was short-benched, so its rests are long; a full bench
     // with 30-second changes is the case still to check.
+    //
+    // Hockey games use these rules too. On the first hockey game recorded
+    // with this fork (2026-12-07, 85 min) the learned boundary failed the
+    // same way: slapshots and stick work pushed it to 200-315 mg, above the
+    // 100-150 mg of ordinary skating, and it cut the game into 34 shifts and
+    // 19:53 of ice. The bench was as still as in broomball (median 4-6 mg);
+    // replayed, these rules give 18 shifts and 41:55, every one sitting on a
+    // block of motion, and 17-20 shifts across end windows of 6-15 s and
+    // start rules of 10-12 of 15.
     private const STILL_MG = 40;
     private const MOVING_MG = 60;
     private const STILL_FOR = 10;
@@ -312,8 +321,8 @@ class ShiftDetector {
     private const MOVING_NEEDED = 10;
     private const STILL_MIN_SEC = 20;
 
-    //! Broomball rules instead of the learned boundary. Set by the model when
-    //! the game starts; survives reset().
+    //! Stillness rules instead of the learned boundary. Set by the model when
+    //! a hockey or broomball game starts; survives reset().
     public var stillMode as Boolean = false;
 
     // Seconds the wrist has been still, and the last MOVING_WINDOW seconds as
